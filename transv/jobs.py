@@ -68,6 +68,7 @@ def reset_for_redo(video: dict, redo: str) -> None:
         video.pop("context", None)
         for seg in video.get("segments", []):
             seg.pop("tr", None)
+            seg.pop("s", None)  # regroup sentences with the current rules
         video.pop("dub", None)
         (folder / "dub.m4a").unlink(missing_ok=True)
     elif redo == "tts":
@@ -153,6 +154,7 @@ def process(video_id: str) -> None:
             video["segments"] = seglib.build_segments(data["snippets"])
             if not video["segments"]:
                 raise RuntimeError("Phụ đề gốc rỗng.")
+            seglib.assign_sentences(video["segments"])
         segs = video["segments"]
 
         # 3. Context + glossary (Claude only)

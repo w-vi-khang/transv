@@ -19,17 +19,17 @@ def _key(text: str, voice: str) -> str:
 
 async def _synth(text: str, voice: str, rate: int, path: Path) -> float:
     last_exc = None
-    for _ in range(3):
+    for attempt in range(5):
         try:
             await edge_tts.Communicate(text, voice, rate=f"{rate:+d}%").save(str(path))
             return MP3(str(path)).info.length
-        except Exception as exc:  # noqa: BLE001 - network hiccups
+        except Exception as exc:  # noqa: BLE001 - the service drops connections now and then
             last_exc = exc
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(2 * (attempt + 1))
     raise RuntimeError(f"edge-tts lỗi: {last_exc}")
 
 
-async def _run(segments, voice, out_dir: Path, on_progress, concurrency=6):
+async def _run(segments, voice, out_dir: Path, on_progress, concurrency=4):
     sem = asyncio.Semaphore(concurrency)
     total = len(segments)
     done = 0

@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
 
 from .config import DATA_DIR, find_claude
+from .segments import assign_sentences, sentence_groups, split_proportional
 
 LANG_NAMES = {
     "vi": "Vietnamese", "en": "English", "ja": "Japanese", "ko": "Korean", "zh": "Chinese",
@@ -160,8 +161,19 @@ Style: {ctx.get('style', '')}
 Glossary (use these translations consistently):
 {gloss}
 
+How the lines are structured:
+- Each line is a time slot of the video ("id"). Lines with the same "s" are consecutive pieces of ONE
+  sentence that the speaker spread over several slots (a trailing "..." also means the sentence goes on).
+- First understand and translate each whole sentence in context. Then split your translation of that
+  sentence across its ids in order, so each piece says what is spoken during that slot as closely as
+  natural {tgt} word order allows. Words may move to a neighbouring piece of the same sentence if
+  {tgt} grammar needs it, but the meaning of every piece must come from the sentence as a whole.
+  Example (English → Vietnamese): s=3 "the cool thing about these guys is that they have really..." /
+  s=3 "really really long trunks" → "điều thú vị ở mấy chú voi này là chúng có những cái vòi" /
+  "rất, rất dài" (never translate "trunks" alone as "rương": it is an elephant's trunk).
+
 Rules:
-- One output per input id, same ids. Never merge, split or skip items.
+- One output per input id, same ids. Never skip an id; a piece may be short but not empty.
 - "sec" is how long the line lasts. Keep each translation natural and speakable within that time
   (at most about {cps} characters per second); shorten wording rather than overflow.
 - Auto-captions may lack punctuation or contain speech-recognition errors: use context to infer meaning.
@@ -176,7 +188,10 @@ Lines:
 
 
 def _translate_items(segs, prev_lines, meta, ctx, settings) -> dict[int, str]:
-    items = [{"id": s["id"], "sec": round(s["end"] - s["start"], 1), "text": s["text"]} for s in segs]
+    items = [
+        {"id": s["id"], "s": s.get("s", s["id"]), "sec": round(s["end"] - s["start"], 1), "text": s["text"]}
+        for s in segs
+    ]
     result: dict[int, str] = {}
     for _ in range(2):
         todo = [it for it in items if it["id"] not in result]
@@ -220,7 +235,10 @@ def translate_segments(
     on_progress: Callable[[int, int], None],
 ) -> None:
     """Fill seg["tr"] for every segment that has none. Calls on_progress(done, total)."""
-    todo = [s for s in segments if not s.get("tr")]
+    if any("s" not in s for s in segments):
+        assign_sentences(segments)
+    # Work sentence by sentence: a sentence is only (re)translated as a whole
+    groups = [g for g in sentence_groups(segments) if any(not s.get("tr") for s in g)]
     total = len(segments)
     lock = threading.Lock()
 
@@ -228,20 +246,30 @@ def translate_segments(
         return sum(1 for s in segments if s.get("tr"))
 
     if settings["engine"] == "google":
-        def one(seg):
+        def one(group):
+            source = " ".join(s["text"] for s in group)
             try:
-                seg["tr"] = google_translate(seg["text"], settings["target_lang"])
+                whole = google_translate(source, settings["target_lang"])
             except Exception:  # noqa: BLE001
-                seg["tr"] = seg["text"]
+                whole = source
+            pieces = split_proportional(whole, [len(s["text"]) for s in group])
             with lock:
+                for seg, piece in zip(group, pieces):
+                    seg["tr"] = piece or "…"
                 on_progress(done_count(), total)
 
         with ThreadPoolExecutor(max_workers=8) as pool:
-            list(pool.map(one, todo))
+            list(pool.map(one, groups))
         return
 
+    # Chunks of about chunk_size lines that never cut a sentence in two
     size = max(10, int(settings.get("chunk_size", 60)))
-    chunks = [todo[i : i + size] for i in range(0, len(todo), size)]
+    chunks: list[list[dict]] = []
+    for group in groups:
+        if chunks and len(chunks[-1]) + len(group) <= size:
+            chunks[-1].extend(group)
+        else:
+            chunks.append(list(group))
     by_id = {s["id"]: s for s in segments}
 
     def run_chunk(chunk):

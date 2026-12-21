@@ -67,9 +67,11 @@ Bạn dán link video, app xử lý ở nền rồi báo khi xong. Sau đó mở
 ```
 Link YouTube
   → youtube-transcript-api: lấy phụ đề gốc (ưu tiên phụ đề do người làm, đúng ngôn ngữ nói)
-  → gộp các mảnh phụ đề thành câu, giữ timestamp
+  → gộp các mảnh phụ đề thành đoạn có timestamp, rồi đánh dấu những đoạn thuộc cùng một câu
   → Claude CLI (claude -p): đọc toàn bài → tóm tắt + bảng thuật ngữ
-  → Claude CLI: dịch theo lô ~60 câu, chạy song song, trả JSON theo id để giữ đồng bộ
+  → Claude CLI: dịch theo lô ~60 đoạn (không cắt đôi câu), chạy song song. Mỗi câu được dịch trọn vẹn
+    theo ngữ cảnh, sau đó mới chia bản dịch về từng đoạn thời gian. Kết quả trả JSON theo id để giữ đồng bộ.
+    Engine Google cũng dịch cả câu rồi chia theo độ dài, ưu tiên cắt ở dấu câu.
   → edge-tts: tạo giọng đọc từng câu, đọc nhanh hơn nếu câu dài quá
   → yt-dlp + Demucs: tách giọng người; bỏ giọng gốc chỉ trong các đoạn thoại, cộng giọng AI vào → dub.m4a
   → Trang xem: YouTube player + phụ đề phủ lên video + audio lồng tiếng đồng bộ theo currentTime
