@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TransV – Dịch & lồng tiếng YouTube</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="logo">Trans<span>V</span></div>
+    <div class="spacer"></div>
+    <button class="ghost" id="btn-settings" type="button">⚙ Cài đặt</button>
+  </header>
+
+  <main>
+    <div id="banners"></div>
+
+    <form class="submit" id="submit-form">
+      <input id="url" type="text" placeholder="Dán link video YouTube…" autocomplete="off" required>
+      <button class="primary" type="submit">Dịch video</button>
+    </form>
+
+    <div class="grid" id="library"></div>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog" id="settings-form">
+      <h2>Cài đặt</h2>
+      <div class="row">
+        <label>Ngôn ngữ đích
+          <select name="target_lang">
+            <option value="vi">Tiếng Việt</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="zh">中文</option>
+            <option value="fr">Français</option>
+          </select>
+        </label>
+        <label>Công cụ dịch
+          <select name="engine">
+            <option value="claude">Claude CLI (chính xác)</option>
+            <option value="google">Google Translate (miễn phí)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row">
+        <label>Model Claude
+          <select name="claude_model">
+            <option value="sonnet">Sonnet (cân bằng)</option>
+            <option value="haiku">Haiku (nhanh, ít token)</option>
+            <option value="opus">Opus (tốt nhất, tốn nhất)</option>
+          </select>
+        </label>
+        <label>Giọng đọc AI
+          <select name="voice" id="voice-select"></select>
+        </label>
+      </div>
+      <div class="row">
+        <label>Giữ âm thanh nền
+          <select name="separation">
+            <option value="auto">Tách giọng người (Demucs)</option>
+            <option value="off">Chỉ hạ âm lượng video</option>
+          </select>
+          <small id="demucs-note"></small>
+        </label>
+        <label>Âm lượng video khi lồng tiếng (chế độ hạ âm lượng)
+          <input name="duck_volume" type="number" min="0" max="100">
+        </label>
+      </div>
+      <div class="row">
+        <label>Số câu mỗi lần gọi Claude
+          <input name="chunk_size" type="number" min="10" max="150">
+        </label>
+        <label>Số lần gọi song song
+          <input name="parallel" type="number" min="1" max="6">
+        </label>
+      </div>
+      <label>Thuật ngữ chuyên ngành <small>Mỗi dòng: <code>thuật ngữ = cách dịch</code>. Áp dụng cho mọi video mới hoặc khi dịch lại.</small>
+        <textarea name="glossary" placeholder="shader = shader&#10;draw call = draw call&#10;frame budget = ngân sách khung hình"></textarea>
+      </label>
+      <div class="buttons">
+        <button value="cancel" type="submit" class="ghost">Hủy</button>
+        <button value="save" type="submit" class="primary">Lưu</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts"></div>
+  <script src="/static/common.js"></script>
+  <script src="/static/index.js"></script>
+</body>
+</html>

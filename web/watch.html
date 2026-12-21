@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TransV – Xem</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="logo" href="/" style="color:inherit">Trans<span>V</span></a>
+    <a href="/">← Thư viện</a>
+    <div class="spacer"></div>
+  </header>
+
+  <div class="watch">
+    <section>
+      <div class="stage" id="stage">
+        <div id="player"></div>
+        <div class="subs" id="subs"></div>
+      </div>
+
+      <div class="controls">
+        <div class="group">
+          <label for="sub-mode">Phụ đề</label>
+          <select id="sub-mode">
+            <option value="tr">Bản dịch</option>
+            <option value="both">Song ngữ</option>
+            <option value="orig">Gốc</option>
+            <option value="off">Tắt</option>
+          </select>
+        </div>
+        <div class="group">
+          <button id="dub-toggle" class="toggle" type="button">🔊 Lồng tiếng AI</button>
+          <input id="dub-vol" type="range" min="0" max="100" title="Âm lượng giọng đọc AI">
+        </div>
+        <button id="fs" type="button">⛶ Toàn màn hình</button>
+        <span class="meta" style="color:var(--muted);font-size:13px"><kbd>C</kbd> phụ đề · <kbd>D</kbd> lồng tiếng · <kbd>F</kbd> toàn màn hình</span>
+      </div>
+      <h1 class="vtitle" id="title"></h1>
+      <div class="status-line" id="status"></div>
+    </section>
+
+    <aside class="side">
+      <h3>Nội dung</h3>
+      <div class="transcript" id="transcript"></div>
+    </aside>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+  <script src="/static/common.js"></script>
+  <script src="/static/watch.js"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
