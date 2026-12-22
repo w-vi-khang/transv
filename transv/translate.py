@@ -168,9 +168,9 @@ How the lines are structured:
   sentence across its ids in order, so each piece says what is spoken during that slot as closely as
   natural {tgt} word order allows. Words may move to a neighbouring piece of the same sentence if
   {tgt} grammar needs it, but the meaning of every piece must come from the sentence as a whole.
-  Example (English → Vietnamese): s=3 "the cool thing about these guys is that they have really..." /
-  s=3 "really really long trunks" → "điều thú vị ở mấy chú voi này là chúng có những cái vòi" /
-  "rất, rất dài" (never translate "trunks" alone as "rương": it is an elephant's trunk).
+  Example (English → Vietnamese): s=3 "before you go you should always check that the..." /
+  s=3 "bank is dry enough to stand on" → "trước khi đi, bạn nên luôn kiểm tra xem" /
+  "bờ sông đã đủ khô để đứng chưa" ("bank" only makes sense from the whole sentence).
 
 Rules:
 - One output per input id, same ids. Never skip an id; a piece may be short but not empty.
