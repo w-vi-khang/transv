@@ -65,6 +65,8 @@ def reset_for_redo(video: dict, redo: str) -> None:
         for name in ("dub.m4a", "vocals.flac"):
             (folder / name).unlink(missing_ok=True)
     elif redo == "translate":
+        if video.get("seg_version") != seglib.VERSION:
+            video.pop("segments", None)  # cut by older rules: rebuild from the captions
         video.pop("context", None)
         for seg in video.get("segments", []):
             seg.pop("tr", None)
@@ -155,6 +157,7 @@ def process(video_id: str) -> None:
             if not video["segments"]:
                 raise RuntimeError("Phụ đề gốc rỗng.")
             seglib.assign_sentences(video["segments"])
+            video["seg_version"] = seglib.VERSION
         segs = video["segments"]
 
         # 3. Context + glossary (Claude only)
@@ -173,11 +176,16 @@ def process(video_id: str) -> None:
 
         # 5. AI voice
         _set(video, "Tạo giọng đọc AI", 0)
-        tts.synthesize(segs, settings["voice"], folder, lambda d, t: _set(video, "Tạo giọng đọc AI", d / t))
-        video["has_tts"] = True
+        silent = tts.synthesize(segs, settings["voice"], folder, lambda d, t: _set(video, "Tạo giọng đọc AI", d / t))
+        video["has_tts"] = any(s.get("tts") for s in segs)
+        if silent:
+            video["warning"] = (
+                f"{silent}/{len(segs)} câu chưa có giọng AI vì dịch vụ giọng đọc từ chối yêu cầu. "
+                "Phụ đề vẫn đầy đủ. Chờ một lúc rồi chọn 'Tạo tiếp giọng còn thiếu'."
+            )
 
         # 6. Dub track with the human voice removed only during spoken lines
-        if settings["separation"] != "off" and not (folder / "dub.m4a").exists():
+        if video["has_tts"] and settings["separation"] != "off" and not (folder / "dub.m4a").exists():
             if has_demucs() and find_ffmpeg():
                 try:
                     _set(video, "Tải audio gốc", 0)
@@ -185,10 +193,10 @@ def process(video_id: str) -> None:
                     dub.build_dub_track(segs, folder, audio, lambda stage, p: _set(video, stage, p))
                 except Exception as exc:  # noqa: BLE001 - fall back to ducking
                     traceback.print_exc()
-                    video["warning"] = f"Không tách được giọng ({exc}); dùng chế độ hạ âm lượng."
+                    video["warning"] = (video["warning"] or "") + f" Không tách được giọng ({exc}); dùng chế độ hạ âm lượng."
             else:
-                video["warning"] = (
-                    "Chưa cài Demucs/ffmpeg: lồng tiếng sẽ hạ âm lượng video thay vì tách giọng. "
+                video["warning"] = (video["warning"] or "") + (
+                    " Chưa cài Demucs/ffmpeg: lồng tiếng sẽ hạ âm lượng video thay vì tách giọng. "
                     "Chạy setup.ps1 -WithSeparation để bật."
                 )
         video["dub"] = {"mode": "track", "file": "dub.m4a"} if (folder / "dub.m4a").exists() else {"mode": "duck"}

@@ -52,7 +52,7 @@ function card(v) {
             <option value="">↻ Xử lý lại…</option>
             <option value="translate">Dịch lại</option>
             <option value="tts">Tạo lại giọng đọc</option>
-            <option value="dub">Ghép lại lồng tiếng</option>
+            <option value="dub">${v.warning?.includes("chưa có giọng AI") ? "Tạo tiếp giọng còn thiếu" : "Ghép lại lồng tiếng"}</option>
             <option value="all">Làm lại từ đầu</option>
           </select>` : ""}
         <button class="danger" data-del type="button">Xóa</button>

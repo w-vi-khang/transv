@@ -67,7 +67,7 @@ Bạn dán link video, app xử lý ở nền rồi báo khi xong. Sau đó mở
 ```
 Link YouTube
   → youtube-transcript-api: lấy phụ đề gốc (ưu tiên phụ đề do người làm, đúng ngôn ngữ nói)
-  → gộp các mảnh phụ đề thành đoạn có timestamp, rồi đánh dấu những đoạn thuộc cùng một câu
+  → ngắt lại phụ đề theo dấu câu và mệnh đề (không theo mảnh của YouTube), giữ timestamp, rồi đánh dấu những đoạn thuộc cùng một câu
   → Claude CLI (claude -p): đọc toàn bài → tóm tắt + bảng thuật ngữ
   → Claude CLI: dịch theo lô ~60 đoạn (không cắt đôi câu), chạy song song. Mỗi câu được dịch trọn vẹn
     theo ngữ cảnh, sau đó mới chia bản dịch về từng đoạn thời gian. Kết quả trả JSON theo id để giữ đồng bộ.
@@ -98,6 +98,7 @@ Dữ liệu được lưu trong `data/videos/<videoId>/`, gồm `video.json` (ph
 | "Chủ kênh không cho phép phát video này ngoài YouTube" | Video tắt chế độ nhúng; TransV không phát được video này |
 | Video không có phụ đề | Cài faster-whisper: `setup.ps1 -WithWhisper` |
 | Tách giọng chậm | Demucs chạy trên CPU mất khoảng 1–1,5 lần thời lượng video (đo thử trên một máy: 62 giây cho 45 giây audio). Trong lúc chờ vẫn xem được với chế độ hạ âm lượng. Chọn `Chỉ hạ âm lượng` nếu cần nhanh |
+| "câu chưa có giọng AI" | Dịch vụ của Microsoft từ chối yêu cầu (quá tải, hoặc giới hạn IP). Phụ đề vẫn xem được; chờ một lúc rồi chọn `Tạo tiếp giọng còn thiếu`. Câu nào chưa có giọng AI thì giữ giọng gốc |
 | Brave chặn thông báo | Bấm biểu tượng khóa trên thanh địa chỉ → Notifications → Allow |
 | Chạy CLI ở chỗ khác | Đặt biến môi trường `TRANSV_CLAUDE_BIN` trỏ tới file `claude.exe` |
 
