@@ -75,6 +75,10 @@ if (-not (Test-Path $venvPy)) {
 & $venvPy -m pip install -r requirements.txt --quiet
 if ($LASTEXITCODE -ne 0) { throw "pip install that bai" }
 
+Step "Tai giong doc offline tieng Viet (63 MB)"
+& $venvPy -m transv.offline_tts
+if ($LASTEXITCODE -ne 0) { Write-Host "Chua tai duoc giong offline. App se tu tai khi can." -ForegroundColor Yellow }
+
 if ($WithSeparation) {
     Step "Cai Demucs (tach giong nguoi, giu am thanh nen) - tai khoang 1 GB"
     & $venvPy -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu --quiet

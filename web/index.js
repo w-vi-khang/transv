@@ -23,6 +23,9 @@ async function loadStatus() {
     document.getElementById("demucs-note").textContent = s.demucs
       ? "Demucs đã cài: giọng người được tách, âm thanh khác giữ nguyên."
       : "Chưa cài Demucs (chạy setup.ps1 -WithSeparation). Hiện sẽ hạ âm lượng video khi lồng tiếng.";
+    document.getElementById("offline-note").textContent = s.offline_voice
+      ? "Áp dụng cho tiếng Việt. Lần đầu dùng sẽ tải giọng về máy (63 MB)."
+      : "Chưa cài giọng offline: chạy lại setup.bat.";
   } catch (e) {
     box.innerHTML = `<div class="banner err">Không kết nối được server TransV: ${esc(e.message)}</div>`;
   }
@@ -52,7 +55,7 @@ function card(v) {
             <option value="">↻ Xử lý lại…</option>
             <option value="translate">Dịch lại</option>
             <option value="tts">Tạo lại giọng đọc</option>
-            <option value="dub">${v.warning?.includes("chưa có giọng AI") ? "Tạo tiếp giọng còn thiếu" : "Ghép lại lồng tiếng"}</option>
+            <option value="dub">${v.warning?.includes("Thử lại giọng Microsoft") ? "Thử lại giọng Microsoft" : v.warning?.includes("chưa có giọng AI") ? "Tạo tiếp giọng còn thiếu" : "Ghép lại lồng tiếng"}</option>
             <option value="all">Làm lại từ đầu</option>
           </select>` : ""}
         <button class="danger" data-del type="button">Xóa</button>
@@ -138,7 +141,7 @@ async function loadVoices(lang, current) {
   try {
     const voices = await api(`/api/voices?lang=${encodeURIComponent(lang)}`);
     if (voices.length) {
-      sel.innerHTML = voices.map((v) => `<option value="${esc(v.name)}">${esc(v.name)} (${v.gender === "Female" ? "nữ" : v.gender === "Male" ? "nam" : v.gender})</option>`).join("");
+      sel.innerHTML = voices.map((v) => `<option value="${esc(v.name)}">${esc(v.label || v.name)} (${v.gender === "Female" ? "nữ" : v.gender === "Male" ? "nam" : v.gender})</option>`).join("");
       sel.value = voices.some((v) => v.name === current) ? current : voices[0].name;
     }
   } catch { /* keep current */ }

@@ -26,6 +26,8 @@ DEFAULT_SETTINGS = {
     "parallel": 3,
     # Giọng đọc edge-tts
     "voice": "vi-VN-HoaiMyNeural",
+    # "on": câu nào dịch vụ giọng đọc từ chối thì đọc bằng giọng offline trên máy
+    "offline_fallback": "on",
     # "auto": tách giọng người bằng Demucs nếu đã cài, "off": chỉ hạ âm lượng video khi lồng tiếng
     "separation": "auto",
     # Âm lượng video (0-100) khi đang phát lồng tiếng ở chế độ không tách giọng

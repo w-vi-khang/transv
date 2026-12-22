@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import jobs, translate, tts
+from . import jobs, offline_tts, translate, tts
 from .config import (
     VIDEOS_DIR, WEB_DIR, find_claude, find_ffmpeg, has_demucs, has_whisper,
     load_settings, save_settings,
@@ -38,6 +38,7 @@ def status():
         "ffmpeg": bool(find_ffmpeg()),
         "demucs": has_demucs(),
         "whisper": has_whisper(),
+        "offline_voice": offline_tts.available(),
     }
 
 

@@ -9,10 +9,13 @@ import time
 import traceback
 from pathlib import Path
 
-from . import dub, segments as seglib, translate, tts, youtube
+from . import dub, offline_tts, segments as seglib, translate, tts, youtube
 from .config import VIDEOS_DIR, find_ffmpeg, has_demucs, has_whisper, load_settings
 
 _save_lock = threading.RLock()
+
+VOICE_PATIENCE = 60  # seconds to wait for a refusing voice service when nothing else is running
+MIX_LIMIT = 0.1  # above this share of missing lines, the whole video gets the offline voice
 
 
 def video_dir(video_id: str) -> Path:
@@ -152,6 +155,26 @@ class _Separation(threading.Thread):
             self.error = exc
 
 
+def _use_offline_voice(video: dict, segs: list[dict], voice: str, folder: Path) -> int:
+    """Voice what the online service refused. Returns how many lines still have no voice."""
+    missing = [i for i, s in enumerate(segs) if s.get("tr") and not s.get("tts")]
+    # A few lines in another voice are fine; many would keep switching between two speakers
+    everything = len(missing) > MIX_LIMIT * len(segs)
+    todo = list(range(len(segs))) if everything else missing
+    try:
+        _set(video, "Tạo giọng offline", 0)
+        silent = tts.speak_offline(segs, todo, voice, folder, lambda d, t: _set(video, "Tạo giọng offline", d / t))
+    except Exception:  # noqa: BLE001 - e.g. the voice could not be downloaded
+        traceback.print_exc()
+        return sum(1 for s in segs if s.get("tr") and not s.get("tts"))
+    video["warning"] = (
+        f"Dịch vụ giọng đọc từ chối {len(missing)}/{len(segs)} câu, nên "
+        + ("cả video dùng giọng offline. " if everything else "các câu đó dùng giọng offline. ")
+        + "Muốn thử lại giọng Microsoft, chọn 'Thử lại giọng Microsoft'. "
+    )
+    return silent
+
+
 def process(video_id: str) -> None:
     video = load_video(video_id)
     if not video:
@@ -205,21 +228,34 @@ def process(video_id: str) -> None:
 
         # 5. AI voice
         _set(video, "Tạo giọng đọc AI", 0)
-        speak = lambda: tts.synthesize(  # noqa: E731
-            segs, settings["voice"], folder, lambda d, t: _set(video, "Tạo giọng đọc AI", d / t))
+        spare = None
+        if settings["offline_fallback"] == "on" and not offline_tts.is_offline(settings["voice"]):
+            spare = offline_tts.voice_for(settings["target_lang"])
         separate = settings["separation"] != "off" and has_demucs() and bool(find_ffmpeg())
         # Both steps are slow and independent, so the voice is separated while the AI voice is made
         split = _Separation(video_id, folder) if separate and not (folder / "dub.m4a").exists() else None
+        deadline = time.time() + VOICE_PATIENCE
+
+        def keep_trying() -> bool:
+            return bool(split and split.is_alive()) or time.time() < deadline
+
+        def speak() -> int:
+            return tts.synthesize(segs, settings["voice"], folder,
+                                  lambda d, t: _set(video, "Tạo giọng đọc AI", d / t),
+                                  keep_trying if spare else None)
+
         silent = speak()
         if split:
             while split.is_alive():
                 _set(video, split.stage, split.progress)
                 split.join(1)
-            if silent:  # the voice service has had a rest: ask again
+            if silent and not spare:  # the voice service has had a rest: ask again
                 silent = speak()
+        if silent and spare:
+            silent = _use_offline_voice(video, segs, spare, folder)
         video["has_tts"] = any(s.get("tts") for s in segs)
         if silent:
-            video["warning"] = (
+            video["warning"] = (video["warning"] or "") + (
                 f"{silent}/{len(segs)} câu chưa có giọng AI vì dịch vụ giọng đọc từ chối yêu cầu. "
                 "Phụ đề vẫn đầy đủ. Chờ một lúc rồi chọn 'Tạo tiếp giọng còn thiếu'."
             )
