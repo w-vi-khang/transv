@@ -87,7 +87,7 @@ Dữ liệu được lưu trong `data/videos/<videoId>/`, gồm `video.json` (ph
 - Nếu bạn dùng tài khoản do công ty cấp, hãy kiểm tra chính sách của công ty về việc dùng cho mục đích cá nhân.
 - Ở chế độ tách giọng, app tải audio của video bằng `yt-dlp` về máy để xử lý. Chỉ dùng cho mục đích xem cá nhân
   và tôn trọng điều khoản của YouTube cũng như quyền của chủ kênh. Không phát tán lại video đã lồng tiếng.
-- `edge-tts` dùng dịch vụ đọc văn bản của Microsoft Edge. Đây không phải API chính thức nên có thể thay đổi.
+- `edge-tts` dùng dịch vụ đọc văn bản của Microsoft Edge. Đây không phải API chính thức nên có thể thay đổi. Dịch vụ này có lúc từ chối yêu cầu từng đợt. App tự nghỉ rồi thử lại, và giữ các câu đã có giọng. Nếu vẫn thiếu, chọn `Xử lý lại → Tạo tiếp giọng còn thiếu`.
 
 ## Xử lý sự cố
 
@@ -97,7 +97,7 @@ Dữ liệu được lưu trong `data/videos/<videoId>/`, gồm `video.json` (ph
 | pip lỗi `No module named 'pip._internal...'` | Đường dẫn thư mục quá dài: clone lại vào `C:\tools\transv` |
 | "Chủ kênh không cho phép phát video này ngoài YouTube" | Video tắt chế độ nhúng; TransV không phát được video này |
 | Video không có phụ đề | Cài faster-whisper: `setup.ps1 -WithWhisper` |
-| Tách giọng chậm | Demucs chạy trên CPU mất khoảng 1–1,5 lần thời lượng video (đo thử trên một máy: 62 giây cho 45 giây audio). Trong lúc chờ vẫn xem được với chế độ hạ âm lượng. Chọn `Chỉ hạ âm lượng` nếu cần nhanh |
+| Video dài xử lý lâu | Giọng AI và tách giọng chạy song song. Đo thử với video 18 phút (227 câu): dịch khoảng 70 giây, tách giọng trên CPU khoảng 13 phút. Tạo giọng AI có thể lâu hơn thế khi dịch vụ của Microsoft từ chối nhiều yêu cầu. Trong lúc chờ vẫn xem được phần đã dịch. Chọn `Chỉ hạ âm lượng` nếu không cần tách giọng |
 | "câu chưa có giọng AI" | Dịch vụ của Microsoft từ chối yêu cầu (quá tải, hoặc giới hạn IP). Phụ đề vẫn xem được; chờ một lúc rồi chọn `Tạo tiếp giọng còn thiếu`. Câu nào chưa có giọng AI thì giữ giọng gốc |
 | Brave chặn thông báo | Bấm biểu tượng khóa trên thanh địa chỉ → Notifications → Allow |
 | Chạy CLI ở chỗ khác | Đặt biến môi trường `TRANSV_CLAUDE_BIN` trỏ tới file `claude.exe` |

@@ -4,15 +4,23 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import math
+import subprocess
+import sys
 from pathlib import Path
 from typing import Callable
 
 import edge_tts
+from mutagen import MutagenError
 from mutagen.mp3 import MP3
+
+from .config import find_ffmpeg
 
 MAX_SPEEDUP = 70  # percent
 RETRY_WAIT = 4  # seconds
 GIVE_UP_AFTER = 4  # lines failing in a row
+REQUEST_TIMEOUT = 20  # seconds; a healthy request takes about one
+COOLDOWNS = (20, 45)  # pauses before asking a refusing service again
+_FLAGS = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 
 def _key(text: str, voice: str) -> str:
@@ -23,9 +31,10 @@ async def _synth(text: str, voice: str, rate: int, path: Path) -> float:
     """Write the clip to path and return its length. path is only replaced on success."""
     tmp = path.with_suffix(".part")
     last_exc = None
-    for attempt in range(2):  # edge-tts also retries on its own
+    for attempt in range(2):
         try:
-            await edge_tts.Communicate(text, voice, rate=f"{rate:+d}%").save(str(tmp))
+            request = edge_tts.Communicate(text, voice, rate=f"{rate:+d}%")
+            await asyncio.wait_for(request.save(str(tmp)), REQUEST_TIMEOUT)
             length = MP3(str(tmp)).info.length
             tmp.replace(path)
             return length
@@ -34,46 +43,86 @@ async def _synth(text: str, voice: str, rate: int, path: Path) -> float:
             if attempt == 0:
                 await asyncio.sleep(RETRY_WAIT)
     tmp.unlink(missing_ok=True)
-    raise RuntimeError(f"edge-tts lỗi: {last_exc}")
+    raise RuntimeError(f"edge-tts lỗi: {last_exc!r}")
+
+
+def _speed_up(path: Path, percent: int) -> float:
+    """Shorten a clip on this machine (same pitch) and return its new length."""
+    tmp = path.with_suffix(".fast.mp3")
+    try:
+        subprocess.run(
+            [find_ffmpeg(), "-v", "error", "-y", "-i", str(path), "-filter:a", f"atempo={1 + percent / 100:.2f}",
+             "-b:a", "64k", str(tmp)],
+            creationflags=_FLAGS, check=True, capture_output=True,
+        )
+        length = MP3(str(tmp)).info.length
+        tmp.replace(path)
+        return length
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+async def _fit(seg: dict, slot: float, voice: str, path: Path) -> None:
+    """Speed up a clip that would run into the next line. On failure the normal-speed clip stays."""
+    clip = seg["tts"]
+    if clip["rate"] or clip["dur"] <= slot * 1.02:
+        return
+    percent = min(MAX_SPEEDUP, math.ceil((clip["dur"] / slot - 1) * 100) + 2)
+    try:
+        if find_ffmpeg():
+            dur = await asyncio.to_thread(_speed_up, path, percent)
+        else:
+            dur = await _synth(seg["tr"].strip(), voice, percent, path)
+        clip.update(dur=round(dur, 3), rate=percent)
+    except (RuntimeError, OSError, subprocess.SubprocessError, MutagenError):
+        pass
 
 
 async def _run(segments, voice, out_dir: Path, on_progress, concurrency=3) -> int:
     sem = asyncio.Semaphore(concurrency)
     total = len(segments)
-    done = failed = streak = 0
+    streak = 0
+
+    def has_voice(seg) -> bool:
+        text = (seg.get("tr") or "").strip()
+        return not text or (seg.get("tts") or {}).get("key") == _key(text, voice)
+
+    def missing() -> int:
+        return sum(1 for s in segments if not has_voice(s))
 
     async def one(i, seg):
-        nonlocal done, failed, streak
-        text = (seg.get("tr") or "").strip()
-        key = _key(text, voice)
-        if text and (seg.get("tts") or {}).get("key") != key:
-            seg.pop("tts", None)  # voice of an older translation
-            # Time available before the next line starts
-            nxt = segments[i + 1]["start"] if i + 1 < total else seg["end"] + 2.0
-            slot = max(seg["end"] - seg["start"], nxt - seg["start"], 0.5)
+        nonlocal streak
+        async with sem:
             path = out_dir / f"{seg['id']}.mp3"
-            async with sem:
-                if streak >= GIVE_UP_AFTER:  # service is down or blocking us: stop asking
-                    failed += 1
-                else:
-                    try:
-                        dur, rate = await _synth(text, voice, 0, path), 0
-                        streak = 0
-                        if dur > slot * 1.02:
-                            faster = min(MAX_SPEEDUP, math.ceil((dur / slot - 1) * 100) + 5)
-                            try:
-                                dur, rate = await _synth(text, voice, faster, path), faster
-                            except RuntimeError:
-                                pass  # keep the normal-speed clip
-                        seg["tts"] = {"file": f"tts/{seg['id']}.mp3", "dur": round(dur, 3), "rate": rate, "key": key}
-                    except RuntimeError:
-                        failed += 1
-                        streak += 1
-        done += 1
-        on_progress(done, total)
+            if not has_voice(seg):
+                seg.pop("tts", None)  # voice of an older translation
+                if streak >= GIVE_UP_AFTER:  # service is down or blocking us: stop asking for now
+                    return
+                text = seg["tr"].strip()
+                try:
+                    dur = await _synth(text, voice, 0, path)
+                except RuntimeError:
+                    streak += 1
+                    return
+                streak = 0
+                seg["tts"] = {"file": f"tts/{seg['id']}.mp3", "dur": round(dur, 3), "rate": 0, "key": _key(text, voice)}
+            if seg.get("tts"):
+                # Time available before the next line starts
+                nxt = segments[i + 1]["start"] if i + 1 < total else seg["end"] + 2.0
+                await _fit(seg, max(seg["end"] - seg["start"], nxt - seg["start"], 0.5), voice, path)
+        on_progress(total - missing(), total)
 
-    await asyncio.gather(*(one(i, s) for i, s in enumerate(segments)))
-    return failed
+    cooldowns = list(COOLDOWNS)
+    while True:
+        before = missing()
+        streak = 0
+        await asyncio.gather(*(one(i, s) for i, s in enumerate(segments)))
+        left = missing()
+        if left < before:
+            cooldowns = list(COOLDOWNS)  # it is answering again, just not all the time
+        if not left or not cooldowns:
+            return left
+        await asyncio.sleep(cooldowns.pop(0))
 
 
 def synthesize(segments: list[dict], voice: str, video_dir: Path, on_progress: Callable[[int, int], None]) -> int:

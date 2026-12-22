@@ -24,7 +24,9 @@ def load_video(video_id: str) -> dict | None:
     if not path.exists():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        with _save_lock:  # Windows refuses to replace a file that is open for reading
+            text = path.read_text(encoding="utf-8")
+        return json.loads(text)
     except ValueError:
         return None
 
@@ -36,7 +38,14 @@ def save_video(video: dict) -> None:
         video["updated"] = time.time()
         tmp = folder / "video.json.tmp"
         tmp.write_text(json.dumps(video, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(folder / "video.json")
+        for wait in (0.05, 0.1, 0.2, 0.5, 1, 2, None):
+            try:
+                tmp.replace(folder / "video.json")
+                break
+            except PermissionError:  # another program (antivirus, sync, backup) has it open
+                if wait is None:
+                    raise
+                time.sleep(wait)
 
 
 def list_videos() -> list[dict]:
@@ -123,6 +132,26 @@ def _set(video: dict, stage: str, progress: float | None = None, **extra) -> Non
     save_video(video)
 
 
+class _Separation(threading.Thread):
+    """Download the original audio and split off the human voice in the background."""
+
+    def __init__(self, video_id: str, folder: Path) -> None:
+        super().__init__(daemon=True)
+        self.video_id, self.folder = video_id, folder
+        self.audio: Path | None = None
+        self.error: Exception | None = None
+        self.stage, self.progress = "Tải audio gốc", 0.0
+        self.start()
+
+    def run(self) -> None:
+        try:
+            self.audio = youtube.download_audio(self.video_id, self.folder / "audio")
+            self.stage = "Tách giọng người"
+            dub.ensure_vocals(self.folder, self.audio, lambda p: setattr(self, "progress", p))
+        except Exception as exc:  # noqa: BLE001 - reported by process(), which falls back to ducking
+            self.error = exc
+
+
 def process(video_id: str) -> None:
     video = load_video(video_id)
     if not video:
@@ -176,7 +205,18 @@ def process(video_id: str) -> None:
 
         # 5. AI voice
         _set(video, "Tạo giọng đọc AI", 0)
-        silent = tts.synthesize(segs, settings["voice"], folder, lambda d, t: _set(video, "Tạo giọng đọc AI", d / t))
+        speak = lambda: tts.synthesize(  # noqa: E731
+            segs, settings["voice"], folder, lambda d, t: _set(video, "Tạo giọng đọc AI", d / t))
+        separate = settings["separation"] != "off" and has_demucs() and bool(find_ffmpeg())
+        # Both steps are slow and independent, so the voice is separated while the AI voice is made
+        split = _Separation(video_id, folder) if separate and not (folder / "dub.m4a").exists() else None
+        silent = speak()
+        if split:
+            while split.is_alive():
+                _set(video, split.stage, split.progress)
+                split.join(1)
+            if silent:  # the voice service has had a rest: ask again
+                silent = speak()
         video["has_tts"] = any(s.get("tts") for s in segs)
         if silent:
             video["warning"] = (
@@ -186,11 +226,11 @@ def process(video_id: str) -> None:
 
         # 6. Dub track with the human voice removed only during spoken lines
         if video["has_tts"] and settings["separation"] != "off" and not (folder / "dub.m4a").exists():
-            if has_demucs() and find_ffmpeg():
+            if separate:
                 try:
-                    _set(video, "Tải audio gốc", 0)
-                    audio = youtube.download_audio(video_id, folder / "audio")
-                    dub.build_dub_track(segs, folder, audio, lambda stage, p: _set(video, stage, p))
+                    if split.error:
+                        raise split.error
+                    dub.build_dub_track(segs, folder, split.audio, lambda stage, p: _set(video, stage, p))
                 except Exception as exc:  # noqa: BLE001 - fall back to ducking
                     traceback.print_exc()
                     video["warning"] = (video["warning"] or "") + f" Không tách được giọng ({exc}); dùng chế độ hạ âm lượng."

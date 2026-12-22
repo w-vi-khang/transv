@@ -111,19 +111,24 @@ def speech_mask(segments: list[dict], n: int, fade_sec: float = 0.12) -> np.ndar
     return mask
 
 
+def ensure_vocals(video_dir: Path, source_audio: Path, on_progress: Callable[[float], None]) -> None:
+    """Create vocals.flac once per video. It does not depend on the translation or the AI voice."""
+    stems = video_dir / "vocals.flac"
+    if not stems.exists():
+        tmp = video_dir / "vocals.part.flac"
+        encode(separate_vocals(decode(source_audio), on_progress), tmp)
+        tmp.replace(stems)
+
+
 def build_dub_track(
     segments: list[dict],
     video_dir: Path,
     source_audio: Path,
     on_progress: Callable[[str, float], None],
 ) -> Path:
+    ensure_vocals(video_dir, source_audio, lambda p: on_progress("Tách giọng người", p))
     mix = decode(source_audio)
-    stems = video_dir / "vocals.flac"
-    if stems.exists():
-        vocals = decode(stems)
-    else:
-        vocals = separate_vocals(mix, lambda p: on_progress("Tách giọng người", p))
-        encode(vocals.copy(), stems)
+    vocals = decode(video_dir / "vocals.flac")
     if len(vocals) != len(mix):
         m = min(len(vocals), len(mix))
         mix, vocals = mix[:m], vocals[:m]

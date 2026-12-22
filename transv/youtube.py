@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 from .config import find_ffmpeg
 
+DOWNLOAD_TRIES = 4
 _ID_RE = re.compile(r"(?:v=|youtu\.be/|/shorts/|/embed/|/live/|/v/)([A-Za-z0-9_-]{11})")
 
 
@@ -89,8 +91,15 @@ def download_audio(video_id: str, out_dir: Path) -> Path:
     ffmpeg = find_ffmpeg()
     if ffmpeg:
         opts["ffmpeg_location"] = str(Path(ffmpeg).parent)
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
+    for attempt in range(DOWNLOAD_TRIES):
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
+            break
+        except yt_dlp.utils.DownloadError:  # YouTube answers 403 now and then; a new link usually works
+            if attempt == DOWNLOAD_TRIES - 1:
+                raise
+            time.sleep(3 * (attempt + 1))
     files = [p for p in out_dir.glob("source.*") if not p.name.endswith((".part", ".ytdl"))]
     if not files:
         raise RuntimeError("yt-dlp không tải được audio")
